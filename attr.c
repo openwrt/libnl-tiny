@@ -400,11 +400,9 @@
  */
 int nla_ok(const struct nlattr *nla, int remaining)
 {
-	size_t r = remaining;
-
-	return r >= sizeof(*nla) &&
+	return remaining >= (int) sizeof(*nla) &&
 	       nla->nla_len >= sizeof(*nla) &&
-	       nla->nla_len <= r;
+	       nla->nla_len <= remaining;
 }
 
 /**
