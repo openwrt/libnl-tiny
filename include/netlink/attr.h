@@ -12,6 +12,7 @@
 #ifndef NETLINK_ATTR_H_
 #define NETLINK_ATTR_H_
 
+#include <limits.h>
 #include <netlink/netlink.h>
 #include <netlink/object.h>
 #include <netlink/addr.h>
@@ -599,13 +600,23 @@ static inline struct nlattr *nla_nest_start(struct nl_msg *msg, int attrtype)
  * @arg start		Container attribute as returned from nla_nest_start().
  *
  * Corrects the container attribute header to include the appeneded attributes.
+ * If the result is too long for an attribute, the container is removed again.
  *
- * @return 0
+ * @return 0 on success or a negative error code.
  */
 static inline int nla_nest_end(struct nl_msg *msg, struct nlattr *start)
 {
-	start->nla_len = (unsigned char *) nlmsg_tail(msg->nm_nlh) -
+	size_t len = (unsigned char *) nlmsg_tail(msg->nm_nlh) -
 				(unsigned char *) start;
+
+	if (len > USHRT_MAX) {
+		msg->nm_nlh->nlmsg_len = (unsigned char *) start -
+				(unsigned char *) msg->nm_nlh;
+		memset(start, 0, len);
+		return -NLE_ATTRSIZE;
+	}
+
+	start->nla_len = len;
 	return 0;
 }
 
