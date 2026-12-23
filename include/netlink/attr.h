@@ -210,6 +210,10 @@ static inline int nla_memcpy(void *dest, const struct nlattr *src, int count)
 		return 0;
 	
 	minlen = min_t(int, count, nla_len(src));
+
+	if (minlen <= 0)
+		return 0;
+
 	memcpy(dest, nla_data(src), minlen);
 
 	return minlen;
