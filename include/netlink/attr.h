@@ -431,9 +431,10 @@ static inline int nla_put_s64(struct nl_msg *msg, int attrtype, int64_t value)
  */
 static inline int64_t nla_get_s64(const struct nlattr *nla)
 {
-	int64_t tmp;
+	int64_t tmp = 0;
 
-	nla_memcpy(&tmp, nla, sizeof(tmp));
+	if (nla && nla_len(nla) >= (int) sizeof(tmp))
+		memcpy(&tmp, nla_data(nla), sizeof(tmp));
 
 	return tmp;
 }
@@ -460,9 +461,10 @@ static inline int nla_put_u64(struct nl_msg *msg, int attrtype, uint64_t value)
  */
 static inline uint64_t nla_get_u64(const struct nlattr *nla)
 {
-	uint64_t tmp;
+	uint64_t tmp = 0;
 
-	nla_memcpy(&tmp, nla, sizeof(tmp));
+	if (nla && nla_len(nla) >= (int) sizeof(tmp))
+		memcpy(&tmp, nla_data(nla), sizeof(tmp));
 
 	return tmp;
 }
