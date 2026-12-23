@@ -402,6 +402,7 @@ int nl_recv(struct nl_sock *sk, struct sockaddr_nl *nla,
 		.msg_flags = 0,
 	};
 	struct cmsghdr *cmsg;
+	void *tmp;
 
 	if (sk->s_flags & NL_MSG_PEEK)
 		flags |= MSG_PEEK;
@@ -417,6 +418,10 @@ int nl_recv(struct nl_sock *sk, struct sockaddr_nl *nla,
 	if (sk->s_flags & NL_SOCK_PASSCRED) {
 		msg.msg_controllen = CMSG_SPACE(sizeof(struct ucred));
 		msg.msg_control = calloc(1, msg.msg_controllen);
+		if (!msg.msg_control) {
+			err = -NLE_NOMEM;
+			goto abort;
+		}
 	}
 retry:
 
@@ -431,10 +436,8 @@ retry:
 			NL_DBG(3, "recvmsg() returned EAGAIN, aborting\n");
 			goto abort;
 		} else {
-			free(msg.msg_control);
-			free(*buf);
-			*buf = NULL;
-			return -nl_syserr2nlerr(errno);
+			err = -nl_syserr2nlerr(errno);
+			goto abort;
 		}
 	}
 
@@ -443,7 +446,13 @@ retry:
 		/* Provided buffer is not long enough, enlarge it
 		 * and try again. */
 		iov.iov_len *= 2;
-		iov.iov_base = *buf = realloc(*buf, iov.iov_len);
+		tmp = realloc(*buf, iov.iov_len);
+		if (!tmp) {
+			err = -NLE_NOMEM;
+			goto abort;
+		}
+
+		iov.iov_base = *buf = tmp;
 		goto retry;
 	} else if (msg.msg_flags & MSG_CTRUNC) {
 		if (msg.msg_controllen == 0) {
@@ -452,7 +461,13 @@ retry:
 		}
 
 		msg.msg_controllen *= 2;
-		msg.msg_control = realloc(msg.msg_control, msg.msg_controllen);
+		tmp = realloc(msg.msg_control, msg.msg_controllen);
+		if (!tmp) {
+			err = -NLE_NOMEM;
+			goto abort;
+		}
+
+		msg.msg_control = tmp;
 		goto retry;
 	} else if (flags != 0) {
 		/* Buffer is big enough, do the actual reading */
@@ -461,17 +476,22 @@ retry:
 	}
 
 	if (msg.msg_namelen != sizeof(struct sockaddr_nl)) {
-		free(msg.msg_control);
-		free(*buf);
-		*buf = NULL;
-		return -NLE_NOADDR;
+		err = -NLE_NOADDR;
+		goto abort;
 	}
 
 	for (cmsg = CMSG_FIRSTHDR(&msg); cmsg; cmsg = CMSG_NXTHDR(&msg, cmsg)) {
 		if (cmsg->cmsg_level == SOL_SOCKET &&
 		    cmsg->cmsg_type == SCM_CREDENTIALS) {
-			*creds = calloc(1, sizeof(struct ucred));
-			memcpy(*creds, CMSG_DATA(cmsg), sizeof(struct ucred));
+			if (creds) {
+				*creds = calloc(1, sizeof(struct ucred));
+				if (!*creds) {
+					err = -NLE_NOMEM;
+					goto abort;
+				}
+
+				memcpy(*creds, CMSG_DATA(cmsg), sizeof(struct ucred));
+			}
 			break;
 		}
 	}
