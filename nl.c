@@ -388,7 +388,7 @@ errout:
 int nl_recv(struct nl_sock *sk, struct sockaddr_nl *nla,
 	    unsigned char **buf, struct ucred **creds)
 {
-	int n;
+	int n, err = 0;
 	int flags = 0;
 	static int page_size = 0;
 	struct iovec iov;
@@ -446,6 +446,11 @@ retry:
 		iov.iov_base = *buf = realloc(*buf, iov.iov_len);
 		goto retry;
 	} else if (msg.msg_flags & MSG_CTRUNC) {
+		if (msg.msg_controllen == 0) {
+			err = -NLE_MSG_TRUNC;
+			goto abort;
+		}
+
 		msg.msg_controllen *= 2;
 		msg.msg_control = realloc(msg.msg_control, msg.msg_controllen);
 		goto retry;
@@ -478,7 +483,7 @@ abort:
 	free(msg.msg_control);
 	free(*buf);
 	*buf = NULL;
-	return 0;
+	return err;
 }
 
 #define NL_CB_CALL(cb, type, msg) \
