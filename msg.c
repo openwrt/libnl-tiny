@@ -187,11 +187,9 @@ static size_t default_msg_size = 4096;
  */
 int nlmsg_ok(const struct nlmsghdr *nlh, int remaining)
 {
-	size_t r = remaining;
-
-	return (r >= sizeof(struct nlmsghdr) &&
+	return (remaining >= (int) sizeof(struct nlmsghdr) &&
 		nlh->nlmsg_len >= sizeof(struct nlmsghdr) &&
-		nlh->nlmsg_len <= r);
+		nlh->nlmsg_len <= (unsigned) remaining);
 }
 
 /**
