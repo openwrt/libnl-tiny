@@ -155,7 +155,7 @@ static inline struct nlattr *nlmsg_attrdata(const struct nlmsghdr *nlh, int hdrl
  */
 static inline int nlmsg_attrlen(const struct nlmsghdr *nlh, int hdrlen)
 {
-	return nlmsg_len(nlh) - NLMSG_ALIGN(hdrlen);
+	return max_t(int, nlmsg_len(nlh) - NLMSG_ALIGN(hdrlen), 0);
 }
 
 static inline int nlmsg_valid_hdr(const struct nlmsghdr *nlh, int hdrlen)

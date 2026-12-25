@@ -400,11 +400,9 @@
  */
 int nla_ok(const struct nlattr *nla, int remaining)
 {
-	size_t r = remaining;
-
-	return r >= sizeof(*nla) &&
+	return remaining >= (int) sizeof(*nla) &&
 	       nla->nla_len >= sizeof(*nla) &&
-	       nla->nla_len <= r;
+	       nla->nla_len <= remaining;
 }
 
 /**
@@ -608,7 +606,7 @@ struct nlattr *nla_find(struct nlattr *head, int len, int attrtype)
  *
  * Reserves room for a attribute in the specified netlink message and
  * fills in the attribute header (type, length). Returns NULL if there
- * is unsuficient space for the attribute.
+ * is unsuficient space for the attribute or the length is invalid.
  *
  * Any padding between payload and the start of the next attribute is
  * zeroed out.
@@ -619,6 +617,9 @@ struct nlattr *nla_reserve(struct nl_msg *msg, int attrtype, int attrlen)
 {
 	struct nlattr *nla;
 	size_t tlen;
+
+	if (attrlen < 0 || attrlen > USHRT_MAX - NLA_HDRLEN)
+		return NULL;
 
 	tlen = NLMSG_ALIGN(msg->nm_nlh->nlmsg_len) + nla_total_size(attrlen);
 
@@ -649,7 +650,7 @@ struct nlattr *nla_reserve(struct nl_msg *msg, int attrtype, int attrlen)
  *
  * Reserves room for a unspecific attribute and copies the provided data
  * into the message as payload of the attribute. Returns an error if there
- * is insufficient space for the attribute.
+ * is insufficient space for the attribute or the length is invalid.
  *
  * @see nla_reserve
  * @return 0 on success or a negative error code.
@@ -659,8 +660,15 @@ int nla_put(struct nl_msg *msg, int attrtype, int datalen, const void *data)
 	struct nlattr *nla;
 
 	nla = nla_reserve(msg, attrtype, datalen);
-	if (!nla)
+	if (!nla) {
+		if (datalen < 0)
+			return -NLE_INVAL;
+
+		if (datalen > USHRT_MAX - NLA_HDRLEN)
+			return -NLE_ATTRSIZE;
+
 		return -NLE_NOMEM;
+	}
 
 	memcpy(nla_data(nla), data, datalen);
 	NL_DBG(2, "msg %p: Wrote %d bytes at offset +%td for attr %d\n",

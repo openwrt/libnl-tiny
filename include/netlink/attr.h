@@ -12,6 +12,7 @@
 #ifndef NETLINK_ATTR_H_
 #define NETLINK_ATTR_H_
 
+#include <limits.h>
 #include <netlink/netlink.h>
 #include <netlink/object.h>
 #include <netlink/addr.h>
@@ -210,6 +211,10 @@ static inline int nla_memcpy(void *dest, const struct nlattr *src, int count)
 		return 0;
 	
 	minlen = min_t(int, count, nla_len(src));
+
+	if (minlen <= 0)
+		return 0;
+
 	memcpy(dest, nla_data(src), minlen);
 
 	return minlen;
@@ -427,9 +432,10 @@ static inline int nla_put_s64(struct nl_msg *msg, int attrtype, int64_t value)
  */
 static inline int64_t nla_get_s64(const struct nlattr *nla)
 {
-	int64_t tmp;
+	int64_t tmp = 0;
 
-	nla_memcpy(&tmp, nla, sizeof(tmp));
+	if (nla && nla_len(nla) >= (int) sizeof(tmp))
+		memcpy(&tmp, nla_data(nla), sizeof(tmp));
 
 	return tmp;
 }
@@ -456,9 +462,10 @@ static inline int nla_put_u64(struct nl_msg *msg, int attrtype, uint64_t value)
  */
 static inline uint64_t nla_get_u64(const struct nlattr *nla)
 {
-	uint64_t tmp;
+	uint64_t tmp = 0;
 
-	nla_memcpy(&tmp, nla, sizeof(tmp));
+	if (nla && nla_len(nla) >= (int) sizeof(tmp))
+		memcpy(&tmp, nla_data(nla), sizeof(tmp));
 
 	return tmp;
 }
@@ -593,13 +600,23 @@ static inline struct nlattr *nla_nest_start(struct nl_msg *msg, int attrtype)
  * @arg start		Container attribute as returned from nla_nest_start().
  *
  * Corrects the container attribute header to include the appeneded attributes.
+ * If the result is too long for an attribute, the container is removed again.
  *
- * @return 0
+ * @return 0 on success or a negative error code.
  */
 static inline int nla_nest_end(struct nl_msg *msg, struct nlattr *start)
 {
-	start->nla_len = (unsigned char *) nlmsg_tail(msg->nm_nlh) -
+	size_t len = (unsigned char *) nlmsg_tail(msg->nm_nlh) -
 				(unsigned char *) start;
+
+	if (len > USHRT_MAX) {
+		msg->nm_nlh->nlmsg_len = (unsigned char *) start -
+				(unsigned char *) msg->nm_nlh;
+		memset(start, 0, len);
+		return -NLE_ATTRSIZE;
+	}
+
+	start->nla_len = len;
 	return 0;
 }
 

@@ -187,11 +187,9 @@ static size_t default_msg_size = 4096;
  */
 int nlmsg_ok(const struct nlmsghdr *nlh, int remaining)
 {
-	size_t r = remaining;
-
-	return (r >= sizeof(struct nlmsghdr) &&
+	return (remaining >= (int) sizeof(struct nlmsghdr) &&
 		nlh->nlmsg_len >= sizeof(struct nlmsghdr) &&
-		nlh->nlmsg_len <= r);
+		nlh->nlmsg_len <= (unsigned) remaining);
 }
 
 /**
@@ -259,17 +257,18 @@ static struct nl_msg *__nlmsg_alloc(size_t len)
 {
 	struct nl_msg *nm;
 
+	if (len < sizeof(struct nlmsghdr))
+		len = sizeof(struct nlmsghdr);
+
 	nm = calloc(1, sizeof(*nm));
 	if (!nm)
 		goto errout;
 
 	nm->nm_refcnt = 1;
 
-	nm->nm_nlh = malloc(len);
+	nm->nm_nlh = calloc(1, len);
 	if (!nm->nm_nlh)
 		goto errout;
-
-	memset(nm->nm_nlh, 0, sizeof(struct nlmsghdr));
 
 	nm->nm_protocol = -1;
 	nm->nm_size = len;
@@ -408,6 +407,9 @@ void *nlmsg_reserve(struct nl_msg *n, size_t len, int pad)
 	void *buf = n->nm_nlh;
 	size_t nlmsg_len = n->nm_nlh->nlmsg_len;
 	size_t tlen;
+
+	if (len > n->nm_size)
+		return NULL;
 
 	tlen = pad ? ((len + (pad - 1)) & ~(pad - 1)) : len;
 
