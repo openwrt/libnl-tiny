@@ -75,6 +75,9 @@ void unl_free(struct unl *unl)
 	if (unl->sock)
 		nl_socket_free(unl->sock);
 
+	if (unl->family)
+		genl_family_put(unl->family);
+
 	if (unl->cache)
 		nl_cache_free(unl->cache);
 
